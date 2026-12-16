@@ -45,6 +45,15 @@ ul{list-style:none;padding:0;margin:.65rem 0 0}li{border-top:1px solid var(--lin
 #nutri .plot{position:relative;height:188px}
 #nutri .plot button{position:absolute;top:0;height:100%;display:flex;align-items:end;justify-content:center;font-size:13px}
 #nutri .plot button:hover,#nutri .plot .chosen{background:#10604e12;box-shadow:inset 0 -3px #126454}
+
+#nutri .switches,#nutri .lines{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:15px 0 8px}
+#nutri .switches{background:#edf4f1;padding:4px;border-radius:12px;width:fit-content}
+#nutri .switches button{padding:8px 14px;border-radius:9px;font-weight:650}
+#nutri .switches [aria-pressed=true]{background:#106858;color:white}
+#nutri .lines button{border:1px solid currentColor;border-radius:20px;padding:6px 10px;font-size:.9rem;font-weight:600}
+#nutri .lines [aria-pressed=false]{color:#62716e!important;border-color:#ccd6d2;text-decoration:line-through}
+#nutri .lines [aria-pressed=true]{background:var(--tint)}
+#nutri .lines{margin:8px 0 12px}
 </style>
 <main>
 <header><h1>Futás és étkezésnapló</h1><p class="muted">Súly, étkezés és mozgás egy helyen. A napló ebben a böngészőben ment.</p></header>
@@ -192,7 +201,9 @@ function renderWeek(loadFields) {
   }
 }
 let openedWeek;
-function nutrition(){
+let macroMode=false
+const enabled=new Set([3,4,5])
+function nutrition(selected){
 const box=document.getElementById('nutri')
 const keys=['intake','burn','protein','carbs','fat']
 const num=x=>x==null||String(x).trim()===''||!Number.isFinite(+x)?null:+x
@@ -202,26 +213,48 @@ const rows=dates.map(d=>{let [a,b,p,c,f]=keys.map(k=>num(state.days[d][k]));retu
 const labels=['Bevitel','Égetés','Egyenleg','Fehérje','Szénhidrát','Zsír']
 const fmt=(v,j)=>v==null?'—':v.toLocaleString('hu-HU')+(j<3?' kcal':' g')
 const w=Math.max(340,box.clientWidth-40,52*rows.length+48),step=(w-48)/rows.length
-const top=Math.max(1000,Math.ceil(Math.max(...rows.flatMap(r=>r.slice(0,2)))/1000)*1000)
+const series=macroMode?[...enabled].sort():[0,1]
+const colors=['#106858','#b84c22','','#106858','#884810','#5e429c']
+const peak=Math.max(0,...rows.flatMap(r=>series.map(j=>r[j])))
+const unit=macroMode?(peak<=40?10:peak<=100?20:peak<=200?40:100):1000
+const top=Math.max(unit,Math.ceil(peak/unit)*unit)
+const toggle='<div class="switches" role="group" aria-label="Diagram nézete">'+['Kalória','Makrók'].map((l,i)=>'<button type="button" data-mode="'+i+'" aria-pressed="'+(Boolean(i)===macroMode)+'">'+l+'</button>').join('')+'</div>'
+const legend=macroMode?'<div class="lines">'+[3,4,5].map((j,i)=>'<button type="button" data-line="'+j+'" aria-pressed="'+enabled.has(j)+'" style="color:'+colors[j]+';--tint:'+colors[j]+'10">'+['●','◆','■'][i]+' '+labels[j]+'</button>').join('')+'<small>gramm (g)</small></div>':"<h3><span style=\"color:#106858\">● Bevitel</span> &nbsp; <span style=\"color:#b84c22\">◆ Égetés</span> · kcal</h3>"
 const x=i=>48+step*(i+.5),y=v=>150-v/top*134
 let svg=''
 for(let j=0;j<=4;j++){let v=top*j/4;svg+='<text x="0" y="'+(y(v)+4)+'" font-size="12">'+v+'</text><path stroke="#dbe4df" d="M44 '+y(v)+'H'+w+'"/>'}
-for(let j of [0,1])rows.forEach((r,i)=>{
+for(let j of series)rows.forEach((r,i)=>{
 if(r[j]==null)return
-let color=j?'#b84c22':'#106858'
+let color=colors[j]
 if(i&&rows[i-1][j]!=null&&Date.parse(dates[i])-Date.parse(dates[i-1])===86400000)svg+='<path stroke="'+color+'" stroke-width="2.5" d="M'+x(i-1)+' '+y(rows[i-1][j])+'L'+x(i)+' '+y(r[j])+'"/>'
-svg+='<g fill="'+color+'" transform="translate('+x(i)+' '+y(r[j])+')">'+(j?'<rect x="-4" y="-4" width="8" height="8" transform="rotate(45)"/>':'<circle r="6"/>')+'</g>'
+svg+='<g fill="'+color+'" transform="translate('+x(i)+' '+y(r[j])+')">'+(j===5?'<rect x="-5" y="-5" width="10" height="10"/>':j===1||j===4?'<rect x="-4" y="-4" width="8" height="8" transform="rotate(45)"/>':'<circle r="6"/>')+'</g>'
 })
-box.innerHTML='<h2>Napi mérleg</h2><div aria-live="polite" class="summary"></div><h3><span style="color:#106858">● Bevitel</span> &nbsp; <span style="color:#b84c22">◆ Égetés</span> · kcal</h3><div class="scroll"><div class="plot" style="width:'+w+'px"><svg width="'+w+'" height="165">'+svg+'</svg>'+dates.map((d,i)=>'<button data-day="'+i+'" aria-label="'+d+'" style="left:'+(x(i)-step/2)+'px;width:'+step+'px">'+d.slice(5).replace('-','.')+'</button>').join('')+'</div></div><details><summary>Napi táblázat</summary><div class="scroll"><table><thead><tr><th>Dátum</th>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr data-day="'+i+'"><td><button>'+dates[i]+'</button></td>'+r.map((v,j)=>'<td>'+fmt(v,j)+'</td>').join('')+'</tr>').reverse().join('')+'</tbody></table></div></details><small>— Nincs rögzített adat. Egyenleg = bevitel − égetés.</small>'
+box.innerHTML='<h2>Napi mérleg</h2><div aria-live="polite" class="summary"></div>'+toggle+legend+(macroMode&&!peak&&!rows.some(r=>series.some(j=>r[j]!=null))?'<p>A kiválasztott makrókhoz még nincs adat.</p>':'')+'<div class="scroll"><div class="plot" style="width:'+w+'px"><svg width="'+w+'" height="165">'+svg+'</svg>'+dates.map((d,i)=>'<button data-day="'+i+'" aria-label="'+d+'" style="left:'+(x(i)-step/2)+'px;width:'+step+'px">'+d.slice(5).replace('-','.')+'</button>').join('')+'</div></div><details><summary>Napi táblázat</summary><div class="scroll"><table><thead><tr><th>Dátum</th>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr data-day="'+i+'"><td><button>'+dates[i]+'</button></td>'+r.map((v,j)=>'<td>'+fmt(v,j)+'</td>').join('')+'</tr>').reverse().join('')+'</tbody></table></div></details><small>— Nincs rögzített adat. Egyenleg = bevitel − égetés.</small>'
 const controls=box.querySelectorAll('[data-day]')
+function redraw(b){
+const opened=box.querySelector('details').open
+const selector=b.hasAttribute('data-mode')?'[data-mode="'+b.dataset.mode+'"]':'[data-line="'+b.dataset.line+'"]'
+nutrition(selected)
+box.querySelector('details').open=opened
+box.querySelector(selector).focus({preventScroll:true})
+}
+box.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{macroMode=b.dataset.mode==='1';redraw(b)})
+box.querySelectorAll('[data-line]').forEach(b=>b.onclick=()=>{
+const id=+b.dataset.line
+if(!enabled.has(id))enabled.add(id)
+else if(enabled.size>1)enabled.delete(id)
+else [3,4,5].forEach(k=>enabled.add(k))
+redraw(b)
+})
 function show(i){
+selected=i
 const cells=rows[i].map((v,j)=>'<div>'+labels[j]+'<strong>'+fmt(v,j)+'</strong></div>')
 box.querySelector('.summary').innerHTML='<h3>'+dates[i]+'</h3><div class="facts">'+cells.slice(0,3).join('')+'</div><h3>Becsült makrók</h3><div class="facts">'+cells.slice(3).join('')+'</div>'
 controls.forEach(b=>b.classList.toggle('chosen',+b.dataset.day===i))
 box.querySelector('.scroll').scrollLeft=x(i)-box.clientWidth/2
 }
 controls.forEach(b=>b.onclick=()=>{show(+b.dataset.day);if(box.getBoundingClientRect().top<0)box.scrollIntoView()})
-show(dates.includes(dateField.value)?dates.indexOf(dateField.value):dates.length-1)
+show(selected??(dates.includes(dateField.value)?dates.indexOf(dateField.value):dates.length-1))
 }
 function renderHistory() {
   nutrition();
