@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="hu">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Futás és étkezésnapló</title>
+<style>
+:root{color-scheme:light;--ink:#172521;--muted:#52645e;--accent:#136554;--line:#d5e0dc;--paper:#f0f5f2}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{width:min(1080px,100% - 2rem);margin:2rem auto 3rem}header{margin-bottom:1.5rem;border-top:5px solid var(--accent);padding-top:1.2rem}
+h1,h2,p{margin:0}h1{font-size:clamp(2rem,5vw,3.2rem);letter-spacing:-.05em;line-height:1.1}h2{font-size:1.25rem}
+small,.muted{color:var(--muted)}small{font-size:.875rem}header p{margin-top:.65rem}
+.layout{display:grid;grid-template-columns:1.15fr 1fr;gap:1rem;align-items:start}.stack{display:grid;gap:1rem}
+section{min-width:0;background:white;border:1px solid var(--line);border-radius:1rem;padding:1.2rem}
+form,.fields{display:grid;gap:.85rem}form{margin-top:1rem}.pair{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+label{display:grid;gap:.25rem;font-size:.9rem;font-weight:650;min-width:0}input,textarea,button{font:inherit}
+input,textarea{width:100%;border:1px solid #aebfb7;border-radius:.5rem;padding:.55rem .65rem;background:white;color:inherit;min-height:44px}
+textarea{resize:vertical;min-height:100px}button{border:1px solid var(--accent);border-radius:.5rem;background:var(--accent);color:white;padding:.55rem .9rem;cursor:pointer;min-height:44px;font-weight:650}
+button.secondary{color:var(--accent);background:white}button:hover{filter:brightness(.92)}:focus-visible{outline:3px solid #d09134;outline-offset:2px}
+fieldset{margin:0;padding:0;border:0;min-width:0}legend{font-weight:750;margin-bottom:.3rem}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:1rem 0}.stats div{padding:.55rem .65rem;background:var(--paper);border-radius:.5rem}.stats strong{display:block;font-size:1.25rem}
+ul{list-style:none;padding:0;margin:.65rem 0 0}li{border-top:1px solid var(--line);padding:.65rem 0}li button{width:100%;text-align:left}li p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:.3rem}
+#photoPreview{max-width:100%;max-height:240px;border-radius:.5rem}#status{min-height:1.5em;color:var(--accent)}[hidden]{display:none!important}
+@media(max-width:700px){.layout{grid-template-columns:1fr}main{margin-top:1rem}}@media(max-width:370px){.pair{grid-template-columns:1fr}}
+
+.archive{width:100%;border-collapse:collapse;font-size:.9rem}
+.archive th{text-align:left;padding:.6rem .25rem}
+.archive th+th,.archive .period td+td{text-align:center;width:22%}
+.period{cursor:pointer;border-top:1px solid #dfe5e3}
+.period:hover,.period.active{background:#edf6f1}
+.period button{background:transparent;color:var(--accent);border:0;text-align:left;padding:.6rem .2rem;width:100%;font-size:inherit}
+.period button:before{content:"+";display:inline-block;width:1.1em}
+.period.active button:before{content:"−"}
+.archive td{overflow-wrap:anywhere}
+ 
+.macros,#nutri .facts{background:#edf5f1;border-radius:12px;padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px}
+.macros legend{float:left;grid-column:1/-1}
+#nutri{margin-bottom:1rem;font-variant-numeric:tabular-nums}
+#nutri .scroll{overflow:auto}
+#nutri button{color:inherit;background:none;padding:6px;width:auto;font:inherit}
+#nutri button:hover,#nutri .chosen{background:#def0e8;color:#104938}
+#nutri table{width:100%;border-collapse:collapse;white-space:nowrap}
+#nutri :is(td,th){text-align:right;padding:8px;border-bottom:1px solid #dae5e0}
+#nutri .facts strong{display:block;font-size:1.15rem}
+#nutri h3{margin:12px 0 6px}
+#nutri .plot{position:relative;height:188px}
+#nutri .plot button{position:absolute;top:0;height:100%;display:flex;align-items:end;justify-content:center;font-size:13px}
+#nutri .plot button:hover,#nutri .plot .chosen{background:#10604e12;box-shadow:inset 0 -3px #126454}
+</style>
+<main>
+<header><h1>Futás és étkezésnapló</h1><p class="muted">Súly, étkezés és mozgás egy helyen. A napló ebben a böngészőben ment.</p></header>
+<section id="nutri"></section><div class="layout">
+<section>
+<h2>Napi bejegyzés</h2>
+<form id="dayForm">
+<div class="pair">
+<label>Dátum<input name="date" type="date" required></label>
+<label>Reggeli súly (kg)<input name="weight" type="number" min="0" step="0.1" inputmode="decimal"></label>
+</div>
+<label>Mit ettél és ittál?<textarea name="food" placeholder="Ételek és italok"></textarea></label>
+<label>Bevitel (kcal)<input name="intake" type="number" min="0" inputmode="numeric"></label>
+<div class="pair">
+<label>Fehérje (g)<input name="protein" type="number" step="0.1" min="0"></label>
+<label>Szénhidrát (g)<input name="carbs" type="number" step="0.1" min="0"></label>
+<label>Zsír (g)<input name="fat" type="number" step="0.1" min="0"></label>
+</div>
+<fieldset class="fields">
+<legend>Futás és mozgás</legend>
+<small>Egy köridőt írj soronként, például 32:15.</small>
+<label style="display:flex;align-items:center;gap:.6rem"><input type="checkbox" name="elsewhere" style="width:1.2rem">Más útvonalon futottam</label>
+<label>Köridők (perc:másodperc)<textarea name="laps" rows="2" placeholder="32:15"></textarea></label>
+<small>Alapértelmezés szerint minden futás egy kör. Több körnél minden megadott idő külön körnek számít.</small>
+<div class="pair">
+<label>Futás (kcal)<input name="run" type="number" min="0" inputmode="numeric"></label>
+<label>Összes edzés (kcal)<input name="exercise" type="number" min="0" inputmode="numeric"></label>
+</div>
+<label>Teljes napi égetés (kcal)<input name="burn" type="number" min="0" inputmode="numeric"></label>
+<label>Aktivitás, megjegyzések<textarea name="activity" rows="2"></textarea></label>
+<label>Futás képernyőképe<input name="photo" type="file" accept="image/*"></label>
+<img id="photoPreview" alt="Mentett futásképernyőkép" hidden>
+<button type="button" class="secondary" id="removePhoto" hidden>Kép eltávolítása</button>
+</fieldset>
+<button id="saveDay">Nap mentése</button>
+</form>
+<p id="status" role="status"></p>
+</section>
+<div class="stack">
+<section>
+<h2>Heti összesítő</h2>
+<p class="muted" id="weekRange"></p>
+<div class="stats">
+<div><small>Futónap</small><strong id="runs">0</strong></div>
+<div><small>Körök</small><strong id="laps">0</strong></div>
+<div><small>Edzés-kcal</small><strong id="exercise">–</strong></div>
+</div>
+<small>Az edzés-kcal a naplózott napok összege.</small>
+<div class="stats">
+<div><small>Bevitel</small><strong id="inTotal"></strong></div>
+<div><small>Égetés</small><strong id="outTotal"></strong></div>
+<div><small>Egyenleg</small><strong id="balance"></strong></div>
+</div>
+<small id="coverage"></small>
+<p id="macros"></p>
+<form id="weekForm">
+<label>Heti összes kcal az appból<input name="total" type="number" min="0" inputmode="numeric"></label>
+<label>Heti terv vagy megjegyzés<textarea name="plan" rows="2" placeholder="Heti terv"></textarea></label>
+<button>Heti adatok mentése</button>
+</form>
+<p id="weekStatus" role="status"></p>
+</section>
+<section>
+<h2>Hetek</h2>
+<p class="muted" id="latest"></p>
+<table class="archive" aria-label="Heti napló"><thead><tr><th>Hét</th><th>Napok</th><th>Futások</th></tr></thead><tbody id="archive"></tbody></table>
+</section>
+</div>
+</div>
+</main>
+<script>
+'use strict';
+const key = 'futasnaplo-v1';
+const read = () => JSON.parse(localStorage.getItem(key) || '{"days":{},"weeks":{}}');
+const dayForm = document.querySelector('#dayForm');
+const weekForm = document.querySelector('#weekForm');
+const status = document.querySelector('#status');
+const weekStatus = document.querySelector('#weekStatus');
+const preview = document.querySelector('#photoPreview');
+const removePhoto = document.querySelector('#removePhoto');
+const fields = ['weight','food','intake','laps','run','exercise','burn','protein','carbs','fat','activity'];
+const dateField = dayForm.elements.date;
+const dateKey = date => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+const dateFrom = key => new Date(key + 'T12:00:00');
+const shortDate = key => dateFrom(key).toLocaleDateString('hu-HU',{month:'short',day:'numeric'});
+const number = value => new Intl.NumberFormat('hu-HU').format(value);
+let photo = '';
+let state = {days:{},weeks:{}};
+try { state = read(); } catch { status.textContent = 'A böngésző nem tudta beolvasni a naplót.'; }
+function save(next, message, target) {
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+    state = next;
+    target.textContent = message;
+    return true;
+  } catch {
+    target.textContent = 'A mentés nem sikerült. Ha képet adtál hozzá, próbálj kisebbet.';
+    return false;
+  }
+}
+function weekBounds(value=dateField.value) {
+  const start = dateFrom(value);
+  start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  return [dateKey(start), dateKey(end)];
+}
+function renderPhoto() {
+  preview.hidden = removePhoto.hidden = !photo;
+  if (photo) preview.src = photo;
+  else preview.removeAttribute('src');
+}
+function hasRun(day) {
+  return Number(day.run) > 0 || Boolean(day.laps?.trim());
+}
+function islandLaps(day) {
+  if (!hasRun(day) || day.elsewhere) return 0;
+  return day.laps?.trim().split(/\s+/).length || 1;
+}
+function renderWeek(loadFields) {
+  const [start,end] = weekBounds();
+  document.querySelector('#weekRange').textContent = shortDate(start) + ' – ' + shortDate(end);
+  const days = Object.entries(state.days).filter(([date]) => date >= start && date <= end).map(([,entry]) => entry);
+  document.querySelector('#runs').textContent = days.filter(hasRun).length;
+  document.querySelector('#laps').textContent = days.reduce((sum,day) => sum + islandLaps(day),0);
+  const known = days.filter(day => day.exercise);
+  document.querySelector('#exercise').textContent = known.length ? number(known.reduce((sum,day) => sum + Number(day.exercise),0)) : '–';
+  const complete = days.filter(day => day.intake && day.burn);
+  const sum = (rows, field) => rows.reduce((total, day) => total + Number(day[field]), 0);
+  const intake = sum(complete, 'intake');
+  const burn = sum(complete, 'burn');
+  for (const [id, value] of Object.entries({inTotal: intake, outTotal: burn, balance: intake - burn})) {
+    document.getElementById(id).textContent = complete.length ? number(value) : '–';
+  }
+  document.querySelector('#coverage').textContent = 'Becsült kcal a bevitel és égetés alapján · ' + complete.length + ' teljes nap';
+  const recorded = days.filter(day => day.protein && day.carbs && day.fat);
+  const average = field => number(Math.round(sum(recorded, field) / recorded.length * 10) / 10);
+  document.querySelector('#macros').textContent = recorded.length
+    ? `Becsült napi átlag (${recorded.length} nap) · ${average('protein')} g fehérje, ${average('carbs')} g szénhidrát, ${average('fat')} g zsír`
+    : '';
+  if (loadFields) {
+    weekForm.elements.total.value = state.weeks[start]?.total ?? '';
+    weekForm.elements.plan.value = state.weeks[start]?.plan ?? '';
+    weekStatus.textContent = '';
+  }
+}
+let openedWeek;
+function nutrition(){
+const box=document.getElementById('nutri')
+const keys=['intake','burn','protein','carbs','fat']
+const num=x=>x==null||String(x).trim()===''||!Number.isFinite(+x)?null:+x
+const dates=Object.keys(state.days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&keys.some(k=>num(state.days[d][k])!=null)).sort()
+if(!dates.length){box.textContent='A diagram az első napi adat mentése után jelenik meg.';return}
+const rows=dates.map(d=>{let [a,b,p,c,f]=keys.map(k=>num(state.days[d][k]));return [a,b,a==null||b==null?null:a-b,p,c,f]})
+const labels=['Bevitel','Égetés','Egyenleg','Fehérje','Szénhidrát','Zsír']
+const fmt=(v,j)=>v==null?'—':v.toLocaleString('hu-HU')+(j<3?' kcal':' g')
+const w=Math.max(340,box.clientWidth-40,52*rows.length+48),step=(w-48)/rows.length
+const top=Math.max(1000,Math.ceil(Math.max(...rows.flatMap(r=>r.slice(0,2)))/1000)*1000)
+const x=i=>48+step*(i+.5),y=v=>150-v/top*134
+let svg=''
+for(let j=0;j<=4;j++){let v=top*j/4;svg+='<text x="0" y="'+(y(v)+4)+'" font-size="12">'+v+'</text><path stroke="#dbe4df" d="M44 '+y(v)+'H'+w+'"/>'}
+for(let j of [0,1])rows.forEach((r,i)=>{
+if(r[j]==null)return
+let color=j?'#b84c22':'#106858'
+if(i&&rows[i-1][j]!=null&&Date.parse(dates[i])-Date.parse(dates[i-1])===86400000)svg+='<path stroke="'+color+'" stroke-width="2.5" d="M'+x(i-1)+' '+y(rows[i-1][j])+'L'+x(i)+' '+y(r[j])+'"/>'
+svg+='<g fill="'+color+'" transform="translate('+x(i)+' '+y(r[j])+')">'+(j?'<rect x="-4" y="-4" width="8" height="8" transform="rotate(45)"/>':'<circle r="6"/>')+'</g>'
+})
+box.innerHTML='<h2>Napi mérleg</h2><div aria-live="polite" class="summary"></div><h3><span style="color:#106858">● Bevitel</span> &nbsp; <span style="color:#b84c22">◆ Égetés</span> · kcal</h3><div class="scroll"><div class="plot" style="width:'+w+'px"><svg width="'+w+'" height="165">'+svg+'</svg>'+dates.map((d,i)=>'<button data-day="'+i+'" aria-label="'+d+'" style="left:'+(x(i)-step/2)+'px;width:'+step+'px">'+d.slice(5).replace('-','.')+'</button>').join('')+'</div></div><details><summary>Napi táblázat</summary><div class="scroll"><table><thead><tr><th>Dátum</th>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr data-day="'+i+'"><td><button>'+dates[i]+'</button></td>'+r.map((v,j)=>'<td>'+fmt(v,j)+'</td>').join('')+'</tr>').reverse().join('')+'</tbody></table></div></details><small>— Nincs rögzített adat. Egyenleg = bevitel − égetés.</small>'
+const controls=box.querySelectorAll('[data-day]')
+function show(i){
+const cells=rows[i].map((v,j)=>'<div>'+labels[j]+'<strong>'+fmt(v,j)+'</strong></div>')
+box.querySelector('.summary').innerHTML='<h3>'+dates[i]+'</h3><div class="facts">'+cells.slice(0,3).join('')+'</div><h3>Becsült makrók</h3><div class="facts">'+cells.slice(3).join('')+'</div>'
+controls.forEach(b=>b.classList.toggle('chosen',+b.dataset.day===i))
+box.querySelector('.scroll').scrollLeft=x(i)-box.clientWidth/2
+}
+controls.forEach(b=>b.onclick=()=>{show(+b.dataset.day);if(box.getBoundingClientRect().top<0)box.scrollIntoView()})
+show(dates.includes(dateField.value)?dates.indexOf(dateField.value):dates.length-1)
+}
+function renderHistory() {
+  nutrition();
+  const entries = Object.entries(state.days).sort(([a],[b]) => b.localeCompare(a));
+  const archive = document.querySelector('#archive');
+  const latest = entries.find(([,day]) => day.weight);
+  document.querySelector('#latest').textContent = latest ? 'Legutóbbi súly: ' + number(latest[1].weight) + ' kg · ' + shortDate(latest[0]) : 'Célsúly: 80 kg';
+  archive.replaceChildren();
+  const groups = new Map();
+  for (const entry of entries) {
+    const [start] = weekBounds(entry[0]);
+    if (!groups.has(start)) groups.set(start,[]);
+    groups.get(start).push(entry);
+  }
+  if (!groups.size) {
+    const cell = archive.insertRow().insertCell();
+    cell.colSpan = 3;
+    cell.textContent = 'Még nincs mentett nap.';
+  }
+  for (const [start,days] of groups) {
+    const [,end] = weekBounds(start);
+    const row = archive.insertRow();
+    row.className = 'period';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.textContent = start.slice(0,4)+'. '+shortDate(start)+' – '+(start.slice(0,4)===end.slice(0,4)?'':end.slice(0,4)+'. ')+shortDate(end);
+    row.insertCell().append(toggle);
+    row.insertCell().textContent = days.length+' / 7';
+    row.insertCell().textContent = days.filter(([,day])=>hasRun(day)).length;
+    const panel = archive.insertRow();
+    panel.id = 'week-'+start;
+    toggle.setAttribute('aria-controls',panel.id);
+    const cell = panel.insertCell();
+    cell.colSpan = 3;
+    function expand(open) {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded',String(open));
+      row.classList.toggle('active',open);
+      if (open && !cell.firstChild) {
+        const list = document.createElement('ul');
+        cell.append(list);
+        renderDays(list,days);
+      }
+    }
+    expand(openedWeek?.start===start);
+    if (!panel.hidden) openedWeek={start,expand};
+    row.addEventListener('click',()=>{
+      const open = panel.hidden;
+      openedWeek?.expand(false);
+      openedWeek = open ? {start,expand} : null;
+      expand(open);
+      if(open && row.getBoundingClientRect().top<0) row.scrollIntoView();
+    });
+  }
+}
+function renderDays(history,entries) {
+  for (const [date,day] of entries) {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary';
+    const details = [dateFrom(date).toLocaleDateString('hu-HU')];
+    if (day.weight) details.push(number(day.weight) + ' kg');
+    if (day.intake) details.push(number(day.intake) + ' kcal bevitel');
+    if (day.burn) details.push(number(day.burn) + ' kcal égetés');
+    if (day.burn && day.intake) details.push(number(day.intake - day.burn) + ' kcal egyenleg');
+    if (hasRun(day)) details.push(day.elsewhere ? 'Más útvonal' : islandLaps(day) + ' kör');
+    if (day.laps) details.push(day.laps.split('\n').join(', '));
+    button.textContent = details.join(' · ');
+    button.addEventListener('click', () => {
+      dateField.value = date;
+      loadDay();
+      dateField.focus();
+    });
+    item.append(button);
+    const macros = [];
+    if (day.protein) macros.push(number(day.protein) + ' g fehérje');
+    if (day.carbs) macros.push(number(day.carbs) + ' g szénhidrát');
+    if (day.fat) macros.push(number(day.fat) + ' g zsír');
+    if (macros.length) {
+      const summary = document.createElement('p');
+      summary.textContent = 'Becsült makrók · ' + macros.join(' · ');
+      item.append(summary);
+    }
+    if (day.food) {
+      const food = document.createElement('p');
+      food.textContent = day.food;
+      item.append(food);
+    }
+    history.append(item);
+  }
+}
+function loadDay() {
+  nutrition();
+  if (!dateField.value) return;
+  const entry = state.days[dateField.value] || {};
+  for (const field of fields) dayForm.elements[field].value = entry[field] ?? '';
+  dayForm.elements.elsewhere.checked = Boolean(entry.elsewhere);
+  photo = entry.photo || '';
+  dayForm.elements.photo.value = '';
+  renderPhoto();
+  renderWeek(true);
+  status.textContent = '';
+}
+function compress(file) {
+  return new Promise((resolve,reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 960 / Math.max(img.width,img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1,Math.round(img.width * scale));
+        canvas.height = Math.max(1,Math.round(img.height * scale));
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        resolve(canvas.toDataURL('image/jpeg',.78));
+      } catch (error) { reject(error); }
+      finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Képbeolvasási hiba')); };
+    img.src = url;
+  });
+}
+dayForm.elements.photo.addEventListener('change',async () => {
+  const input = dayForm.elements.photo;
+  const file = input.files[0];
+  if (!file) return;
+  const date = dateField.value;
+  const saveButton = document.querySelector('#saveDay');
+  saveButton.disabled = true;
+  try {
+    const result = await compress(file);
+    if (date === dateField.value && input.files[0] === file) {
+      photo = result;
+      renderPhoto();
+      status.textContent = 'A kép hozzáadva. A mentéshez kattints a Nap mentése gombra.';
+      input.value = '';
+    }
+  } catch { status.textContent = 'A képet nem sikerült megnyitni.'; }
+  finally { saveButton.disabled = false; }
+});
+removePhoto.addEventListener('click', () => { photo = ''; renderPhoto(); status.textContent = 'A változtatás a nap mentésekor rögzül.'; });
+dateField.addEventListener('change',loadDay);
+dayForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const entry = Object.fromEntries(fields.map(field => [field,dayForm.elements[field].value.trim()]));
+  const times = entry.laps.split('\n').map(line => line.trim()).filter(Boolean);
+  if (times.some(time => !/^\d+:[0-5]\d$/.test(time))) {
+    status.textContent = 'Egy köridőt írj soronként, perc:másodperc formában.';
+    dayForm.elements.laps.focus();
+    return;
+  }
+  entry.laps = times.join('\n');
+  if (hasRun(entry) && dayForm.elements.elsewhere.checked) entry.elsewhere = true;
+  entry.photo = photo;
+  const days = {...state.days};
+  if (Object.values(entry).some(Boolean)) days[dateField.value] = entry;
+  else delete days[dateField.value];
+  if (save({...state,days},'A napi bejegyzés elmentve.',status)) {
+    renderWeek(false);
+    renderHistory();
+  }
+});
+weekForm.addEventListener('submit',event => {
+  event.preventDefault();
+  if (!dateField.reportValidity()) return;
+  const [start] = weekBounds();
+  const entry = {total:weekForm.elements.total.value,plan:weekForm.elements.plan.value.trim()};
+  const weeks = {...state.weeks,[start]:entry};
+  save({...state,weeks},'A heti adatok elmentve.',weekStatus);
+});
+dateField.value = dateKey(new Date());
+loadDay();
+renderHistory();
+</script>
+</html>
